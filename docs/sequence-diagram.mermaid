@@ -1,0 +1,48 @@
+sequenceDiagram
+    actor User
+    participant Frontend as React前端
+    participant API as FastAPI Router
+    participant StarSvc as StarPlacementService
+    participant BornSvc as BornHuaService
+    participant FlyOp as FlyOperator
+    participant ValidSvc as ValidFlyChecker
+    participant TreeSvc as ProofTreeBuilder
+    participant ConsSvc as ConservationChecker
+
+    User->>Frontend: 输入生辰信息 + 选择流派
+    Frontend->>API: POST /api/chart/generate<br/>{birth_datetime, school}
+    
+    API->>StarSvc: place_stars(birth_info)
+    StarSvc->>StarSvc: 计算命宫位置
+    StarSvc->>StarSvc: 安十四正曜
+    StarSvc->>StarSvc: 安辅曜
+    StarSvc->>StarSvc: 分配宫干
+    StarSvc-->>API: palaces: Dict[Palace, PalaceContent]
+    
+    API->>BornSvc: get_born_hua(tiangan)
+    BornSvc-->>API: born_hua: Dict[Hua, Star]
+    
+    API->>API: 将生年四化填入Chart各宫flyingHua
+    
+    API->>TreeSvc: build(chart, school)
+    loop 对每个含hua的宫位
+        TreeSvc->>FlyOp: fly(src, hua, school)
+        FlyOp->>FlyOp: step(hua, school) → offset
+        FlyOp-->>TreeSvc: target: Palace
+        TreeSvc->>ValidSvc: check(chart, src, hua, tgt, school)
+        ValidSvc->>ValidSvc: 源宫含hua? tgt≠src? Step匹配?
+        ValidSvc-->>TreeSvc: ValidFlyResult
+        TreeSvc->>TreeSvc: 创建ProofTreeNode
+        opt 递归：tgt宫含hua
+            TreeSvc->>TreeSvc: _recursive_build(chart, tgt, ...)
+        end
+    end
+    TreeSvc-->>API: proof_tree: ProofTreeNode
+    
+    API->>ConsSvc: check(chart, school)
+    ConsSvc->>ConsSvc: 统计四化数量是否=4
+    ConsSvc-->>API: conservation_result
+    
+    API-->>Frontend: {chart, proof_tree, conservation}
+    Frontend->>Frontend: 渲染PalaceGrid + ProofTree
+    Frontend-->>User: 显示命盘与证明树

@@ -1,0 +1,168 @@
+classDiagram
+    direction TB
+
+    class Palace {
+        <<enum>>
+        命宫 = 0
+        兄弟 = 1
+        夫妻 = 2
+        子女 = 3
+        财帛 = 4
+        疾厄 = 5
+        迁移 = 6
+        仆役 = 7
+        官禄 = 8
+        田宅 = 9
+        福德 = 10
+        父母 = 11
+    }
+
+    class Star {
+        <<enum>>
+        紫微 天府 太阳 太阴 武曲 天机
+        天同 天梁 七杀 破军 廉贞 贪狼
+        左辅 右弼 文昌 文曲 禄存 擎羊
+        陀罗 火星 铃星 地空 地劫 天魁 天钺 巨门
+    }
+
+    class Hua {
+        <<enum>>
+        禄 = 0
+        权 = 1
+        科 = 2
+        忌 = 3
+    }
+
+    class Tiangan {
+        <<enum>>
+        甲 乙 丙 丁 戊 己 庚 辛 壬 癸
+    }
+
+    class SchoolContext {
+        <<enum>>
+        三合派 = 0
+        飞星派 = 1
+        钦天监 = 2
+        中州派 = 3
+        河洛派 = 4
+    }
+
+    class PalaceContent {
+        +List~Star~ mainStars
+        +Optional~Hua~ selfHua
+        +List~Tuple~Hua, Palace~~ flyingHua
+        +tiangan: Tiangan
+    }
+
+    class Chart {
+        +Dict~Palace, PalaceContent~ palaces
+        +school: SchoolContext
+        +bornTiangan: Tiangan
+        +get_palace(palace: Palace) PalaceContent
+        +set_palace(palace: Palace, content: PalaceContent) void
+    }
+
+    class ProofTreeNode {
+        +id: str
+        +source: Palace
+        +hua: Hua
+        +target: Palace
+        +valid: bool
+        +children: List~ProofTreeNode~
+        +step_offset: int
+        +validation_detail: ValidFlyResult
+    }
+
+    class ValidFlyResult {
+        +source_has_hua: bool
+        +target_neq_source: bool
+        +step_matches: bool
+        +is_valid: bool
+        +detail: str
+    }
+
+    class BornHuaService {
+        -born_hua_table: Dict~Tiangan, Dict~Hua, Star~~
+        +get_born_hua(tiangan: Tiangan) Dict~Hua, Star~
+        +find_hua_star(tiangan: Tiangan, hua: Hua) Star
+    }
+
+    class StarPlacementService {
+        +place_stars(birth_info: BirthInfo) Dict~Palace, PalaceContent~
+        -_calc_ziwei_position(lunar_month: int, hour: int) int
+        -_place_main_stars(ziwei_pos: int) Dict~int, List~Star~~
+        -_assign_tiangan(year_tiangan: Tiangan) Dict~int, Tiangan~
+    }
+
+    class FlyOperator {
+        +fly(src: Palace, hua: Hua, school: SchoolContext) Palace
+        +step(hua: Hua, school: SchoolContext) int
+        -_step_rules: Dict~SchoolContext, Dict~Hua, int~~
+    }
+
+    class ValidFlyChecker {
+        +check(chart: Chart, src: Palace, hua: Hua, tgt: Palace, school: SchoolContext) ValidFlyResult
+        -_source_has_hua(chart: Chart, src: Palace, hua: Hua) bool
+        -_target_neq_source(src: Palace, tgt: Palace) bool
+        -_step_matches(hua: Hua, src: Palace, tgt: Palace, school: SchoolContext) bool
+    }
+
+    class SuperpositionOperator {
+        +superpose(pc1: PalaceContent, pc2: PalaceContent) PalaceContent
+    }
+
+    class ProofTreeBuilder {
+        +build(chart: Chart, school: SchoolContext) ProofTreeNode
+        +build_from_palace(chart: Chart, palace: Palace, school: SchoolContext) ProofTreeNode
+        -_recursive_build(chart: Chart, src: Palace, hua: Hua, school: SchoolContext, visited: Set) ProofTreeNode
+    }
+
+    class ChallengeService {
+        +challenge(chart: Chart, node_id: str, proof_tree: ProofTreeNode) ChallengeResult
+        +backtrack(node: ProofTreeNode) List~ProofTreeNode~
+    }
+
+    class SchoolContextManager {
+        -_configs: Dict~SchoolContext, SchoolConfig~
+        +get_step_rules(school: SchoolContext) Dict~Hua, int~
+        +get_school_names() List~str~
+        +compare(schools: List~SchoolContext~, chart: Chart) Dict
+    }
+
+    class ConservationChecker {
+        +check(chart: Chart, school: SchoolContext) ConservationResult
+        -_count_hua(chart: Chart) Dict~Hua, int~
+    }
+
+    class ContradictionDetector {
+        +detect(chart: Chart, school: SchoolContext) List~Contradiction~
+        +check_local_consistency(chart: Chart, palace: Palace) bool
+    }
+
+    Palace --> PalaceContent : contains
+    Chart --> Palace : maps to
+    Chart --> PalaceContent : contains
+    Chart --> SchoolContext : uses
+    ProofTreeNode --> Palace : source/target
+    ProofTreeNode --> Hua : carries
+    ProofTreeNode --> ValidFlyResult : validated by
+    ProofTreeNode --> ProofTreeNode : children
+    BornHuaService --> Tiangan : lookup
+    BornHuaService --> Hua : returns
+    BornHuaService --> Star : maps to
+    StarPlacementService --> Palace : places into
+    StarPlacementService --> Star : assigns
+    StarPlacementService --> Tiangan : assigns
+    FlyOperator --> Palace : computes target
+    FlyOperator --> Hua : depends on
+    FlyOperator --> SchoolContext : parameterized
+    ValidFlyChecker --> Chart : reads
+    ValidFlyChecker --> FlyOperator : uses Step
+    ProofTreeBuilder --> Chart : reads
+    ProofTreeBuilder --> FlyOperator : uses
+    ProofTreeBuilder --> ValidFlyChecker : validates
+    ChallengeService --> ProofTreeNode : traverses
+    SchoolContextManager --> SchoolContext : manages
+    SchoolContextManager --> FlyOperator : provides config
+    ConservationChecker --> Chart : verifies
+    ContradictionDetector --> Chart : inspects
